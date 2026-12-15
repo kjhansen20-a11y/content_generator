@@ -1,0 +1,55 @@
+{
+  "entries": [
+    {
+      "company_id": 1,
+      "platform": "linkedin",
+      "status": "queued",
+      "scheduled_time": "09:00",
+      "timezone": "Europe/Copenhagen",
+      "id": 1,
+      "post_type": "professional",
+      "scheduled_date": "2026-12-17",
+      "account_id": 11
+    },
+    {
+      "company_id": 1,
+      "platform": "linkedin",
+      "status": "queued",
+      "scheduled_time": "09:00",
+      "timezone": "Europe/Copenhagen",
+      "id": 2,
+      "post_type": "personal",
+      "scheduled_date": "2026-12-18",
+      "account_id": 22
+    }
+  ],
+  "accounts": [
+    {
+      "company_id": 1,
+      "platform": "linkedin",
+      "status": "active",
+      "is_mock": false,
+      "id": 11,
+      "account_type": "organization",
+      "account_name": "Example Company Page"
+    },
+    {
+      "company_id": 1,
+      "platform": "linkedin",
+      "status": "active",
+      "is_mock": false,
+      "id": 22,
+      "account_type": "profile",
+      "account_name": "Example Personal Profile"
+    },
+    {
+      "company_id": 1,
+      "platform": "linkedin",
+      "status": "active",
+      "is_mock": false,
+      "id": 33,
+      "account_type": "organization",
+      "account_name": "Other Company Page"
+    }
+  ]
+}

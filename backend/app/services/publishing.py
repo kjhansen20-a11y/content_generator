@@ -365,12 +365,17 @@ def _fail_publish_job(session: Session, job: PublishingJob, message: str) -> Non
     session.commit()
 
 
+class _BulkScheduleChanged(Exception):
+    """The item acquired a schedule after being selected for bulk publishing."""
+
+
 def publish_item(
     session: Session,
     company_id: int,
     item_id: int,
     *,
     user_id: int | None = None,
+    unscheduled_only: bool = False,
 ) -> PublishResponse:
     row = session.exec(
         select(ContentCalendarItem, GeneratedPost)
@@ -384,6 +389,8 @@ def publish_item(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Calendar item not found")
 
     item, post = row
+    if unscheduled_only and (item.scheduled_date is not None or item.scheduled_time is not None):
+        raise _BulkScheduleChanged
     if item.status != CalendarItemStatus.queued:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -490,12 +497,27 @@ def mock_publish(session: Session, company_id: int, item_id: int) -> PublishResp
 
 
 def publish_all(session: Session, company_id: int, *, user_id: int | None = None) -> list[PublishResponse]:
-    queued = list_queued_items(session, company_id)
-    if not queued:
-        return []
+    # Bulk publish is a manual action, not the scheduler. Treat either
+    # scheduling field as intent to hold the post, even for partial schedules.
+    item_ids = session.exec(
+        select(ContentCalendarItem.id)
+        .where(
+            ContentCalendarItem.company_id == company_id,
+            ContentCalendarItem.status == CalendarItemStatus.queued,
+            ContentCalendarItem.scheduled_date.is_(None),
+            ContentCalendarItem.scheduled_time.is_(None),
+        )
+        .order_by(ContentCalendarItem.updated_at.desc(), ContentCalendarItem.id.desc())
+    ).all()
     results: list[PublishResponse] = []
-    for entry in queued:
-        results.append(publish_item(session, company_id, entry.id, user_id=user_id))
+    for item_id in item_ids:
+        try:
+            results.append(
+                publish_item(session, company_id, item_id, user_id=user_id, unscheduled_only=True)
+            )
+        except _BulkScheduleChanged:
+            # An editor scheduled this post after the batch started.
+            continue
     return results
 
 

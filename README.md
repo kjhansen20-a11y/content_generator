@@ -67,8 +67,8 @@ Dashboard: http://localhost:8501
 | PUT | `/api/v1/companies/{id}/calendar/{item_id}` | Edit draft |
 | POST | `/api/v1/companies/{id}/calendar/{item_id}/approve` | Approve draft |
 | POST | `/api/v1/companies/{id}/calendar/{item_id}/queue` | Queue approved post |
-| POST | `/api/v1/companies/{id}/calendar/{item_id}/publish` | Mock-publish |
-| POST | `/api/v1/companies/{id}/publishing/publish-all` | Mock-publish all queued |
+| POST | `/api/v1/companies/{id}/calendar/{item_id}/publish` | Publish one queued post immediately |
+| POST | `/api/v1/companies/{id}/publishing/publish-all` | Publish queued posts without a date or time |
 | GET | `/api/v1/companies/{id}/publishing/queue` | Queued posts |
 | GET | `/api/v1/companies/{id}/publishing/jobs` | Publishing jobs |
 | GET | `/api/v1/companies/{id}/connected-accounts` | Connected accounts |

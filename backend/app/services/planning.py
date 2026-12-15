@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
@@ -27,6 +28,7 @@ from app.schemas.planning import (
 )
 from app.services.openai_client import chat_json
 from app.services.plan_builder import (
+    build_marketing_plan_import_system,
     build_marketing_plan_import_user,
     build_marketing_plan_system,
     build_marketing_plan_user,
@@ -240,9 +242,11 @@ def planning_context_block(session: Session, company_id: int) -> str:
     return "\n\n".join(sections)
 
 
-def _parse_plan_content(data: dict) -> dict:
+def _parse_plan_content(data: dict, *, importing: bool = False) -> dict:
     pillars_raw = data.get("pillars") or []
-    rules_raw = data.get("posting_rules") or []
+    rules_raw = data.get("posting_rules")
+    if rules_raw is None or (not importing and not rules_raw):
+        rules_raw = []
     pillars: list[dict] = []
     for item in pillars_raw:
         if not isinstance(item, dict) or not item.get("name"):
@@ -260,22 +264,35 @@ def _parse_plan_content(data: dict) -> dict:
             }
         )
     rules: list[dict] = []
-    for item in rules_raw:
-        if not isinstance(item, dict):
+    if importing and not isinstance(rules_raw, list):
+        raise HTTPException(
+            status_code=422,
+            detail="The uploaded posting schedule needs review: expected a list of rules.",
+        )
+    for index, item in enumerate(rules_raw, start=1):
+        if importing:
+            weekday, post_time = _import_schedule_fields(item, index)
+        elif not isinstance(item, dict):
             continue
         try:
             platform = Platform(str(item.get("platform", "linkedin")).lower())
             post_type = PostType(str(item.get("post_type", "professional")).lower())
             frequency = PostingFrequency(str(item.get("frequency", "weekly")).lower())
-            weekday = int(item.get("weekday", 0))
-            weekday = max(0, min(6, weekday))
+            if not importing:
+                weekday = max(0, min(6, int(item.get("weekday", 0))))
+                post_time = str(item.get("post_time") or "09:00")[:8]
         except (ValueError, TypeError):
+            if importing:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Review posting rule {index}: unsupported platform, post type or frequency.",
+                ) from None
             continue
         rules.append(
             {
                 "platform": platform,
                 "weekday": weekday,
-                "post_time": str(item.get("post_time") or "09:00")[:8],
+                "post_time": post_time,
                 "post_type": post_type,
                 "frequency": frequency,
                 "notes": str(item.get("notes") or "").strip()[:500] or None,
@@ -289,6 +306,24 @@ def _parse_plan_content(data: dict) -> dict:
         "pillars": pillars,
         "posting_rules": rules,
     }
+
+
+def _import_schedule_fields(item: object, index: int) -> tuple[int, str]:
+    weekday = item.get("weekday") if isinstance(item, dict) else None
+    post_time = item.get("post_time") if isinstance(item, dict) else None
+    match = (
+        re.fullmatch(r"([01]?[0-9]|2[0-3]):([0-5][0-9])", post_time.strip())
+        if isinstance(post_time, str) else None
+    )
+    if type(weekday) is not int or not 0 <= weekday <= 6 or not match:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Review posting rule {index}: specify one weekday and one exact 24-hour time "
+                "(HH:MM) in the source document, then upload it again. The active plan was not changed."
+            ),
+        )
+    return weekday, f"{int(match[1]):02d}:{match[2]}"
 
 
 def _enforce_posts_per_week(rules: list[dict], limit: int) -> list[dict]:
@@ -461,7 +496,7 @@ def import_marketing_plan_from_document(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    system_prompt = build_marketing_plan_system(session)
+    system_prompt = build_marketing_plan_import_system()
     user_prompt = build_marketing_plan_import_user(
         session,
         company,
@@ -477,14 +512,18 @@ def import_marketing_plan_from_document(
         user_prompt=user_prompt,
     )
 
-    parsed = _parse_plan_content(result.content)
+    parsed = _parse_plan_content(result.content, importing=True)
     if not parsed["goals"] and not parsed["pillars"]:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not structure a marketing plan from this document. Try a clearer source file.",
         )
 
-    parsed["posting_rules"] = _apply_optimal_post_times(parsed["posting_rules"])
+    if replace_existing and not parsed["posting_rules"] and list_posting_rules(session, company.id):
+        raise HTTPException(
+            status_code=422,
+            detail="No posting schedule was extracted. Add exact weekdays and times before replacing the existing schedule.",
+        )
 
     if replace_existing:
         _replace_active_plan_data(session, company.id)

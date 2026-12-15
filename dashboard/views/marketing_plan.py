@@ -183,7 +183,8 @@ def _render_ai_builder(
 def _render_upload_plan(client: ApiClient, token: str, company_id: int) -> None:
     st.caption(
         "Upload a marketing plan (.txt, .md, .csv, or .pdf). "
-        "AI will extract goals, pillars, and posting schedule."
+        "Include exact weekdays and times for scheduled posts. "
+        "The upload stops for review if a posting rule is missing either."
     )
     with st.form("plan_upload_form", clear_on_submit=True):
         uploaded = st.file_uploader(

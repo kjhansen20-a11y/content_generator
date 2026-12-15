@@ -102,7 +102,18 @@ def render_publishing_queue(
             "Connect the matching platform in **Connections** before publishing."
         )
 
-    if can_edit and st.button("Publish all queued", type="primary"):
+    unscheduled = [
+        item for item in queue
+        if item.get("scheduled_date") is None and item.get("scheduled_time") is None
+    ]
+    if len(unscheduled) != len(queue):
+        st.info("Bulk publishing skips scheduled posts. This queue does not send them automatically.")
+
+    if can_edit and st.button(
+        "Publish all unscheduled now",
+        type="primary",
+        disabled=not unscheduled,
+    ):
         with st.spinner("Publishing…"):
             try:
                 results = client.publish_all(token, company_id)
@@ -170,7 +181,7 @@ def render_publishing_queue(
                     except ApiError as exc:
                         st.error(str(exc))
                 if col_publish.button(
-                    f"Publish to {target_label}",
+                    f"Publish now to {target_label}",
                     key=f"publish_{item['id']}",
                     disabled=not _item_publish_ready(accounts, item),
                     use_container_width=True,

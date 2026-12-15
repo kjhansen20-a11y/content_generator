@@ -384,7 +384,7 @@ def _render_last_generated(client: ApiClient, token: str, company_id: int) -> No
 
     if item.get("scheduled_date") and item.get("posting_rule_id"):
         st.info(
-            f"Queued for plan: **{item['platform'].title()}** on "
+            f"Plan slot: **{item['platform'].title()}** on "
             f"**{item['scheduled_date']}** at **{item.get('scheduled_time') or 'plan time'}**"
         )
 
